@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "560465166305",
+    "project_id": "helphub-swoyam",
+    "storage_bucket": "helphub-swoyam.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:560465166305:android:bafd7177812cd55c805ca0",
+        "android_client_info": {
+          "package_name": "com.example.helphub"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBH8mc1HHShd2ewSiLbVUuExz7pfet3f-s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:560465166305:android:49d47a8683fb8e15805ca0",
+        "android_client_info": {
+          "package_name": "com.example.helphub_frontend"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBH8mc1HHShd2ewSiLbVUuExz7pfet3f-s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
