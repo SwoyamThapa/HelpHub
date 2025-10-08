@@ -1,45 +1,44 @@
 {
   "project_info": {
-    "project_number": "560465166305",
-    "project_id": "helphub-swoyam",
-    "storage_bucket": "helphub-swoyam.firebasestorage.app"
+    "project_number": "872799952781",
+    "project_id": "helphub-451ac",
+    "storage_bucket": "helphub-451ac.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:560465166305:android:bafd7177812cd55c805ca0",
-        "android_client_info": {
-          "package_name": "com.example.helphub"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyBH8mc1HHShd2ewSiLbVUuExz7pfet3f-s"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:560465166305:android:49d47a8683fb8e15805ca0",
+        "mobilesdk_app_id": "1:872799952781:android:793e4b385c82e1994867c4",
         "android_client_info": {
           "package_name": "com.example.helphub_frontend"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "872799952781-vh2tfr1netal0ud7h62v01p4q4iock1k.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.helphub_frontend",
+            "certificate_hash": "65a6dacdee9c7d22365063afee06027434a927c6"
+          }
+        },
+        {
+          "client_id": "872799952781-idebnj4cuvg476herbc3lf422h9nau4o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
-          "current_key": "AIzaSyBH8mc1HHShd2ewSiLbVUuExz7pfet3f-s"
+          "current_key": "AIzaSyBvqqvPG-9WDz5Tgs6i_1tbsjOJY45Tvwc"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "872799952781-idebnj4cuvg476herbc3lf422h9nau4o.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

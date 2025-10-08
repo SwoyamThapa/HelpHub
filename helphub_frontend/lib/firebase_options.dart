@@ -53,10 +53,10 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyBH8mc1HHShd2ewSiLbVUuExz7pfet3f-s',
-    appId: '1:560465166305:android:49d47a8683fb8e15805ca0',
-    messagingSenderId: '560465166305',
-    projectId: 'helphub-swoyam',
-    storageBucket: 'helphub-swoyam.firebasestorage.app',
+    apiKey: 'AIzaSyBvqqvPG-9WDz5Tgs6i_1tbsjOJY45Tvwc',
+    appId: '1:872799952781:android:793e4b385c82e1994867c4',
+    messagingSenderId: '872799952781',
+    projectId: 'helphub-451ac',
+    storageBucket: 'helphub-451ac.firebasestorage.app',
   );
 }
