@@ -1,22 +1,21 @@
-import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../app/services/api_client.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
-/// Minimal request model (you can split this into its own file later)
-class HelpRequest {
+import 'package:helphub_frontend/app/services/api_client.dart';
+
+class RequestItem {
   final String id;
   final String ownerUid;
   final String title;
   final String description;
   final String? category;
   final num? reward;
-  final String status; // open | accepted | completed | cancelled
-  final DateTime createdAt;
+  final String status; // active | in_progress | complete
   final String? acceptedByUid;
   final DateTime? acceptedAt;
+  final List<String> pendingHelpers;
 
-  HelpRequest({
+  RequestItem({
     required this.id,
     required this.ownerUid,
     required this.title,
@@ -24,144 +23,262 @@ class HelpRequest {
     this.category,
     this.reward,
     required this.status,
-    required this.createdAt,
     this.acceptedByUid,
     this.acceptedAt,
+    required this.pendingHelpers,
   });
 
-  factory HelpRequest.fromJson(Map<String, dynamic> j) => HelpRequest(
-        id: j['_id'] as String,
-        ownerUid: j['ownerUid'] as String,
-        title: j['title'] as String,
-        description: j['description'] as String,
-        category: j['category'] as String?,
-        reward: j['reward'] as num?,
-        status: j['status'] as String,
-        createdAt: DateTime.parse(j['createdAt'] as String),
-        acceptedByUid: j['acceptedByUid'] as String?,
-        acceptedAt:
-            j['acceptedAt'] != null ? DateTime.parse(j['acceptedAt']) : null,
-      );
+  factory RequestItem.fromJson(Map<String, dynamic> json) {
+    return RequestItem(
+      id: json['_id']?.toString() ?? '',
+      ownerUid: json['ownerUid']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      description: json['description']?.toString() ?? '',
+      category: json['category'] as String?,
+      reward: json['reward'] as num?,
+      status: json['status'] as String? ?? 'active',
+      acceptedByUid: json['acceptedByUid'] as String?,
+      acceptedAt: json['acceptedAt'] != null
+          ? DateTime.tryParse(json['acceptedAt'].toString())
+          : null,
+      pendingHelpers: (json['pendingHelpers'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+    );
+  }
 
-  Map<String, dynamic> toJson() => {
-        'ownerUid': ownerUid,
-        'title': title,
-        'description': description,
-        'category': category,
-        'reward': reward,
-        'status': status,
-        'createdAt': createdAt.toIso8601String(),
-        'acceptedByUid': acceptedByUid,
-        'acceptedAt': acceptedAt?.toIso8601String(),
-      };
+  RequestItem copyWith({
+    String? status,
+    String? acceptedByUid,
+    DateTime? acceptedAt,
+    List<String>? pendingHelpers,
+  }) {
+    return RequestItem(
+      id: id,
+      ownerUid: ownerUid,
+      title: title,
+      description: description,
+      category: category,
+      reward: reward,
+      status: status ?? this.status,
+      acceptedByUid: acceptedByUid ?? this.acceptedByUid,
+      acceptedAt: acceptedAt ?? this.acceptedAt,
+      pendingHelpers: pendingHelpers ?? this.pendingHelpers,
+    );
+  }
+}
+
+/// Used for the popup list of helpers with names.
+class PendingHelper {
+  final String uid;
+  final String name;
+  final String? email;
+
+  PendingHelper({
+    required this.uid,
+    required this.name,
+    this.email,
+  });
+
+  factory PendingHelper.fromJson(Map<String, dynamic> json) {
+    return PendingHelper(
+      uid: json['uid']?.toString() ?? '',
+      name: (json['name']?.toString().isNotEmpty ?? false)
+          ? json['name'].toString()
+          : 'Unnamed',
+      email: json['email']?.toString(),
+    );
+  }
 }
 
 class RequestsProvider extends ChangeNotifier {
-  final List<HelpRequest> _items = [];
-  bool _loading = false;
-  String? _error;
+  RequestsProvider()
+      : _api = ApiClient(
+          baseUrl: const String.fromEnvironment(
+            'API_BASE_URL',
+            defaultValue: 'http://10.0.2.2:5050',
+          ),
+        );
 
-  List<HelpRequest> get items => List.unmodifiable(_items);
-  bool get loading => _loading;
-  String? get error => _error;
+  final ApiClient _api;
 
-  void _setLoading(bool v) {
-    _loading = v;
-    notifyListeners();
-  }
+  bool loading = false;
+  String? error;
 
-  void _setError(String? e) {
-    _error = e;
-    notifyListeners();
-  }
+  /// Discover / Home feed
+  List<RequestItem> items = [];
 
-  /// Call this after Firebase login once, to ensure a user doc exists in Mongo.
+  /// Current user’s posts (My Posts)
+  List<RequestItem> myItems = [];
+
+  /// Requests where I'm a participant (owner or accepted helper) – for Messages tab
+  List<RequestItem> chatItems = [];
+
   Future<void> syncMe() async {
+    await _api.syncMe();
+  }
+
+  Future<void> fetchRequests({
+    bool mine = false,
+    bool includeCompleted = false,
+  }) async {
+    loading = true;
+    error = null;
+    notifyListeners();
+
     try {
-      await ApiClient.post('/me/sync');
-    } catch (e) {
-      // keep non-fatal; but log for debugging
-      _setError(e.toString());
+      final user = FirebaseAuth.instance.currentUser;
+      final raw = await _api.fetchRequests(
+        ownerUid: mine ? user?.uid : null,
+        includeCompleted: includeCompleted,
+      );
+      final mapped = raw
+          .map((e) => RequestItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+
+      if (mine) {
+        myItems = mapped;
+      } else {
+        items = mapped;
+      }
+      loading = false;
+      notifyListeners();
+    } catch (e, st) {
+      debugPrint('fetchRequests error: $e\n$st');
+      loading = false;
+      error = e.toString();
+      notifyListeners();
     }
   }
 
-  Future<void> fetchRequests() async {
-    _setLoading(true);
-    _setError(null);
-    try {
-      final data = await ApiClient.get('/requests') as List<dynamic>;
-      _items
-        ..clear()
-        ..addAll(
-            data.map((e) => HelpRequest.fromJson(e as Map<String, dynamic>)));
-    } catch (e) {
-      _setError(e.toString());
-    } finally {
-      _setLoading(false);
-    }
-  }
-
-  Future<HelpRequest?> createRequest({
+  Future<RequestItem?> createRequest({
     required String title,
     required String description,
     String? category,
     num? reward,
   }) async {
-    _setError(null);
     try {
-      final created = await ApiClient.post('/requests', body: {
-        'title': title,
-        'description': description,
-        'category': category,
-        'reward': reward,
-      }) as Map<String, dynamic>;
-      final req = HelpRequest.fromJson(created);
-      _items.insert(0, req);
+      final raw = await _api.createRequest(
+        title: title,
+        description: description,
+        category: category,
+        reward: reward,
+      );
+      final created = RequestItem.fromJson(raw);
+
+      // add to myItems
+      myItems = [created, ...myItems];
+
+      // add to discover if not complete
+      if (created.status != 'complete') {
+        items = [created, ...items];
+      }
+
       notifyListeners();
-      return req;
-    } catch (e) {
-      _setError(e.toString());
+      return created;
+    } catch (e, st) {
+      debugPrint('createRequest error: $e\n$st');
       return null;
     }
   }
 
-  Future<bool> acceptRequest(String id) async {
-    _setError(null);
+  Future<bool> updateStatus({
+    required String requestId,
+    required String status,
+  }) async {
     try {
-      final updated =
-          await ApiClient.post('/requests/$id/accept') as Map<String, dynamic>;
-      final req = HelpRequest.fromJson(updated);
-      final idx = _items.indexWhere((r) => r.id == id);
-      if (idx != -1) {
-        _items[idx] = req;
-        notifyListeners();
+      final updatedJson =
+          await _api.updateStatus(requestId: requestId, status: status);
+      final updated = RequestItem.fromJson(updatedJson);
+
+      void _updateList(List<RequestItem> list) {
+        final idx = list.indexWhere((r) => r.id == requestId);
+        if (idx != -1) list[idx] = updated;
       }
+
+      _updateList(items);
+      _updateList(myItems);
+      _updateList(chatItems);
+
+      notifyListeners();
       return true;
-    } catch (e) {
-      _setError(e.toString());
+    } catch (e, st) {
+      debugPrint('updateStatus error: $e\n$st');
       return false;
     }
   }
 
-  Future<bool> completeRequest(String id) async {
-    _setError(null);
+  // ---------- Helper acceptance ----------
+
+  /// Called by non-owner user on Discover to request to help
+  Future<bool> requestHelp(String requestId) async {
     try {
-      final updated = await ApiClient.post('/requests/$id/complete')
-          as Map<String, dynamic>;
-      final req = HelpRequest.fromJson(updated);
-      final idx = _items.indexWhere((r) => r.id == id);
-      if (idx != -1) {
-        _items[idx] = req;
-        notifyListeners();
-      }
+      await _api.requestHelp(requestId);
+      // refresh Discover to reflect pendingHelpers
+      await fetchRequests(mine: false);
       return true;
-    } catch (e) {
-      _setError(e.toString());
+    } catch (e, st) {
+      debugPrint('requestHelp error: $e\n$st');
       return false;
+    }
+  }
+
+  /// Owner fetches pending helpers with names + emails for a given request.
+  Future<List<PendingHelper>> fetchPendingHelpers(String requestId) async {
+    try {
+      final rawList = await _api.fetchPendingHelpers(requestId);
+      return rawList
+          .map((e) => PendingHelper.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (e, st) {
+      debugPrint('fetchPendingHelpers error: $e\n$st');
+      return const [];
+    }
+  }
+
+  /// Owner approves a helper
+  Future<bool> approveHelper({
+    required String requestId,
+    required String helperUid,
+  }) async {
+    try {
+      await _api.approveHelper(requestId: requestId, helperUid: helperUid);
+
+      // refresh both views
+      await fetchRequests(mine: true, includeCompleted: true);
+      await fetchRequests(mine: false);
+
+      // chats will be refreshed when user opens Messages tab
+      return true;
+    } catch (e, st) {
+      debugPrint('approveHelper error: $e\n$st');
+      return false;
+    }
+  }
+
+  // ---------- Chats for Messages tab ----------
+
+  /// Requests where I'm either the owner or the accepted helper.
+  Future<void> fetchChatRequests() async {
+    loading = true;
+    error = null;
+    notifyListeners();
+
+    try {
+      final raw = await _api.fetchMyChats();
+      final mapped = raw
+          .map((e) => RequestItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+
+      chatItems = mapped;
+      loading = false;
+      notifyListeners();
+    } catch (e, st) {
+      debugPrint('fetchChatRequests error: $e\n$st');
+      loading = false;
+      error = e.toString();
+      notifyListeners();
     }
   }
 }
-
-/// 👇 expose this as a Riverpod provider
-final requestsProvider =
-    ChangeNotifierProvider<RequestsProvider>((ref) => RequestsProvider());

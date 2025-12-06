@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:go_router/go_router.dart';
+
 import '../requests/requests_provider.dart';
+import '../../main.dart'; // for requestsProvider definition
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -14,7 +17,6 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   void initState() {
     super.initState();
-    // Sync user to backend + load list
     Future.microtask(() async {
       await ref.read(requestsProvider).syncMe();
       await ref.read(requestsProvider).fetchRequests();
@@ -25,6 +27,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   Widget build(BuildContext context) {
     final reqs = ref.watch(requestsProvider);
     final uid = FirebaseAuth.instance.currentUser?.uid;
+
+    String labelFor(String s) =>
+        s == 'in_progress' ? 'Ongoing' : s == 'complete' ? 'Complete' : 'Active';
 
     return Scaffold(
       appBar: AppBar(
@@ -39,10 +44,14 @@ class _HomePageState extends ConsumerState<HomePage> {
       ),
       body: Builder(
         builder: (context) {
-          if (reqs.loading) return const Center(child: CircularProgressIndicator());
-          if (reqs.error != null) return Center(child: Text('Error: ${reqs.error}'));
+          if (reqs.loading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (reqs.error != null) {
+            return Center(child: Text('Error: ${reqs.error}'));
+          }
           if (reqs.items.isEmpty) {
-            return const Center(child: Text('No requests yet. Tap + to create one.'));
+            return const Center(child: Text('No requests yet.'));
           }
           return ListView.separated(
             padding: const EdgeInsets.all(12),
@@ -51,67 +60,110 @@ class _HomePageState extends ConsumerState<HomePage> {
             itemBuilder: (context, i) {
               final r = reqs.items[i];
               final isOwner = r.ownerUid == uid;
+              final isHelper = r.acceptedByUid == uid;
+              final canChat = isOwner || isHelper;
+
               return Card(
                 child: ListTile(
                   title: Text(r.title),
-                  subtitle: Text('${r.description}\nStatus: ${r.status}'),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      r.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                   isThreeLine: true,
-                  trailing: isOwner ? const Text('(yours)') : const SizedBox.shrink(),
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceVariant,
+                        ),
+                        child: Text(
+                          labelFor(r.status),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      if (isOwner)
+                        const Text(
+                          '(yours)',
+                          style: TextStyle(fontSize: 11),
+                        )
+                      else if (isHelper)
+                        const Text(
+                          'Helper',
+                          style: TextStyle(fontSize: 11),
+                        )
+                      else
+                        const Text(
+                          'Tap to help',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                    ],
+                  ),
+
+                  // Tap behavior:
+                  // - Owner / helper: open chat
+                  // - Others: ask to "Request to Help"
+                  onTap: () async {
+                    if (canChat) {
+                      context.push('/my/chat/${r.id}', extra: r.title);
+                    } else {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Text('Request to Help'),
+                          content: const Text(
+                            'Do you want to ask the owner to let you help with this request?',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, false),
+                              child: const Text('Cancel'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(context, true),
+                              child: const Text('Request'),
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (ok == true) {
+                        final success = await ref
+                            .read(requestsProvider)
+                            .requestHelp(r.id);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                success
+                                    ? 'Help request sent to owner.'
+                                    : 'Failed to send help request.',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    }
+                  },
                 ),
               );
             },
           );
         },
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showCreateDialog(context),
-        label: const Text('New'),
-        icon: const Icon(Icons.add),
-      ),
     );
-  }
-
-  Future<void> _showCreateDialog(BuildContext context) async {
-    final titleCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
-    final catCtrl = TextEditingController();
-    final rewardCtrl = TextEditingController();
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Create request'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Title')),
-              TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Description')),
-              TextField(controller: catCtrl,  decoration: const InputDecoration(labelText: 'Category (optional)')),
-              TextField(controller: rewardCtrl, decoration: const InputDecoration(labelText: 'Reward (optional)'), keyboardType: TextInputType.number),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Create')),
-        ],
-      ),
-    );
-
-    if (ok == true) {
-      final reward = num.tryParse(rewardCtrl.text.trim());
-      final created = await ref.read(requestsProvider).createRequest(
-            title: titleCtrl.text.trim(),
-            description: descCtrl.text.trim(),
-            category: catCtrl.text.trim().isEmpty ? null : catCtrl.text.trim(),
-            reward: reward,
-          );
-      if (created == null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to create request')),
-        );
-      }
-    }
   }
 }

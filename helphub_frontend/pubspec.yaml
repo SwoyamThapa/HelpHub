@@ -12,19 +12,13 @@ dependencies:
     sdk: flutter
 
   cupertino_icons: ^1.0.8
-
-  # Firebase and authentication packages
   firebase_core: ^2.27.0
   firebase_auth: ^4.17.8
   google_sign_in: ^6.2.1
   http: ^1.2.2
   provider: ^6.1.2
-
-
-
-  # State management and routing packages
   flutter_riverpod: ^2.5.1
-  go_router: ^14.2.0
+  go_router: ^17.0.0
 
 dev_dependencies:
   flutter_test:

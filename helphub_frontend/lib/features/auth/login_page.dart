@@ -1,45 +1,110 @@
+// lib/features/auth/login_page.dart
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'auth_provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:go_router/go_router.dart';
 
-class LoginPage extends ConsumerStatefulWidget {
+class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
+
   @override
-  ConsumerState<LoginPage> createState() => _LoginPageState();
+  State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends ConsumerState<LoginPage> {
-  final email = TextEditingController();
-  final pass = TextEditingController();
+class _LoginPageState extends State<LoginPage> {
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // If already logged in, skip login and go straight to Discover.
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      Future.microtask(() {
+        if (mounted) context.go('/discover');
+      });
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    try {
+      final googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        setState(() => _busy = false);
+        return; // user cancelled
+      }
+
+      final googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      await FirebaseAuth.instance.signInWithCredential(credential);
+
+      if (mounted) {
+        context.go('/discover'); // go into the main app
+      }
+    } catch (e) {
+      setState(() {
+        _busy = false;
+        _error = 'Login failed: $e';
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Watch the authProvider to get its current state (isLoading, errorMessage)
-    final authState = ref.watch(authProvider);
+    final user = FirebaseAuth.instance.currentUser;
+
+    // While redirecting logged-in users, show a simple loader.
+    if (user != null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
 
     return Scaffold(
+      appBar: AppBar(title: const Text('HelpHub Login')),
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('HelpHub Login', style: TextStyle(fontSize: 24)),
-            const SizedBox(height: 12),
-            TextField(controller: email, decoration: const InputDecoration(labelText: 'Email')),
-            TextField(controller: pass, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
-            const SizedBox(height: 12),
-            if (authState.errorMessage != null)
-              Text(authState.errorMessage!, style: const TextStyle(color: Colors.red)),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: authState.isLoading ? null : () => ref.read(authProvider.notifier).signInWithEmail(email.text, pass.text),
-              child: const Text('Continue'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: authState.isLoading ? null : () => ref.read(authProvider.notifier).signInWithGoogle(),
-              child: const Text('Sign in with Google'),
-            ),
-          ]),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Sign in to continue',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 24),
+              if (_error != null) ...[
+                Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.red),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+              ],
+              FilledButton.icon(
+                onPressed: _busy ? null : _signInWithGoogle,
+                icon: _busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.login),
+                label: Text(_busy ? 'Signing in…' : 'Sign in with Google'),
+              ),
+            ],
+          ),
         ),
       ),
     );
